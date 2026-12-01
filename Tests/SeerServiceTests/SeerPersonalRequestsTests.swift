@@ -53,6 +53,31 @@ final class SeerPersonalRequestsTests: XCTestCase {
         XCTAssertFalse(http.sentPaths.contains { $0.hasSuffix("/auth/me") })
     }
 
+    func testPersonalTitleDetailsSendOnlyTheSelectedDisplayLanguage() async throws {
+        let cases: [(String, String)] = [
+            ("en_US@rg=gbzzzz", "en-US"),
+            ("pt_BR@rg=uszzzz", "pt-BR"),
+            ("zh_Hant_TW@rg=uszzzz", "zh-Hant-TW")
+        ]
+        for (locale, expected) in cases {
+            let http = SeerRecordingHTTPClient()
+            http.stub(
+                pathSuffix: "/user/7/requests",
+                json: #"{"pageInfo":{"results":2},"results":[\#(request(1)),\#(request(2, type: "tv"))]}"#
+            )
+            http.stub(pathSuffix: "/movie/1", json: #"{"id":1,"title":"Film"}"#)
+            http.stub(pathSuffix: "/tv/2", json: #"{"id":2,"name":"Show"}"#)
+            _ = try await service(http).personallyRequestedTitles(
+                identity: .user(id: 7, server: SeerServerIdentity(baseURL: baseURL)), language: locale
+            )
+            let details = http.sent.filter { $0.path.hasSuffix("/movie/1") || $0.path.hasSuffix("/tv/2") }
+            XCTAssertEqual(details.count, 2)
+            for request in details {
+                XCTAssertEqual(request.queryItems.first { $0.name == "language" }?.value, expected, locale)
+            }
+        }
+    }
+
     func testPersonalTVDetailsRejectAnExplicitlyWrongMediaType() async {
         let http = SeerRecordingHTTPClient()
         http.stub(
