@@ -80,11 +80,7 @@ struct SeerClient: Sendable {
         // These two routes treat `language` as an original-language filter,
         // not a display locale. Their translated metadata uses Seerr's locale.
         if path != "/api/v1/discover/movies", path != "/api/v1/discover/tv" {
-            // The UI locale can include a separate formatting region (e.g. pt_BR@rg=uszzzz).
-            var displayLocale = Locale.Components()
-            displayLocale.languageComponents = Locale.Components(identifier: language).languageComponents
-            let tag = Locale(components: displayLocale).identifier(.bcp47)
-            queryItems.append(URLQueryItem(name: "language", value: tag))
+            queryItems.append(URLQueryItem(name: "language", value: Self.displayLanguageTag(language)))
         }
         let endpoint = Endpoint(
             method: .get,
@@ -93,6 +89,15 @@ struct SeerClient: Sendable {
             headers: headers()
         )
         return try await http.decode(SeerDiscoverPage.self, from: endpoint, baseURL: baseURL)
+    }
+
+    /// The UI locale can include a separate formatting region (e.g. pt_BR@rg=uszzzz).
+    /// Seerr rejects the reserved characters in that suffix, so send only the
+    /// selected language's BCP 47 tag (e.g. pt-BR).
+    private static func displayLanguageTag(_ language: String) -> String {
+        var displayLocale = Locale.Components()
+        displayLocale.languageComponents = Locale.Components(identifier: language).languageComponents
+        return Locale(components: displayLocale).identifier(.bcp47)
     }
 
     /// `GET /api/v1/search?query=` — multi-search across movies/TV/people.
@@ -198,7 +203,7 @@ struct SeerClient: Sendable {
             SeerDiscoverResult.self,
             from: Endpoint(
                 method: .get, path: "/api/v1/\(mediaType)/\(tmdbID)",
-                queryItems: [URLQueryItem(name: "language", value: language)],
+                queryItems: [URLQueryItem(name: "language", value: Self.displayLanguageTag(language))],
                 headers: headers()
             ),
             baseURL: baseURL
